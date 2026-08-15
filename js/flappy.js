@@ -49,11 +49,14 @@ function ParDeBarreiras(altura, abertura, x) {
     this.sortearAbertura()
     this.setX(x)
 }
-let deslocamento 
+const DESLOCAMENTO_INICIAL = 5
+const DESLOCAMENTO_MAXIMO = 13
+const PONTOS_POR_ACELERACAO = 10
 
-
-// const b = new ParDeBarreiras(600,200,400)
-// document.querySelector('[wm-flappy]').appendChild(b.elemento)
+function deslocamentoPorPontos(pontos) {
+    const nivel = Math.floor(pontos / PONTOS_POR_ACELERACAO)
+    return Math.min(DESLOCAMENTO_INICIAL + nivel * 2, DESLOCAMENTO_MAXIMO)
+}
 
 function Barreiras(altura, largura, abertura, espaco, notificarPonto) {
     this.pares = [
@@ -61,19 +64,12 @@ function Barreiras(altura, largura, abertura, espaco, notificarPonto) {
         new ParDeBarreiras(altura, abertura, largura + espaco),
         new ParDeBarreiras(altura, abertura, largura + espaco * 2),
         new ParDeBarreiras(altura, abertura, largura + espaco * 3)
-        
     ]
-    
-    
-   
-    this.setDesloc = num =>{
-        console.log(num)
-        deslocamento = num
-    
-    }
 
-   
-    
+    let deslocamento = DESLOCAMENTO_INICIAL
+
+    this.setDeslocamento = num => deslocamento = num
+
     this.animar = () => {
         this.pares.forEach(par => {
             par.setX(par.getX() - deslocamento)
@@ -92,44 +88,45 @@ function Barreiras(altura, largura, abertura, espaco, notificarPonto) {
 
         })
     }
-    
-
-        
-
-    
-    
-
 }
 
+
+const TECLAS_DE_VOO = ['Space', 'ArrowUp', 'KeyW']
 
 function Passaro(alturaJogo) {
     let voando = false
 
     this.elemento = novoElemento('img', 'passaro')
     this.elemento.src = 'imgs/passaro.png'
+    this.elemento.alt = 'Pássaro'
 
     this.getY = () => parseInt(this.elemento.style.bottom.split('px')[0])
 
     this.setY = y => this.elemento.style.bottom = `${y}px`
 
-    window.onkeydown = e => voando = true
-    window.onkeyup = e => voando = false
+    this.tocouOChao = false
 
-    window.ontouchstart = e => {
-        e.preventDefault()
-        voando = true
-    }
-    window.ontouchend = e => {
-        e.preventDefault()
-        voando = false
-    }
-    window.ontouchcancel = e => {
-        e.preventDefault()
-        voando = false
-    }
+    const iniciarVoo = () => voando = true
+    const pararVoo = () => voando = false
 
-    window.onmousedown = e => voando = true
-    window.onmouseup = e => voando = false
+    window.addEventListener('keydown', e => {
+        if (!TECLAS_DE_VOO.includes(e.code)) return
+        e.preventDefault()
+        iniciarVoo()
+    })
+    window.addEventListener('keyup', e => {
+        if (!TECLAS_DE_VOO.includes(e.code)) return
+        e.preventDefault()
+        pararVoo()
+    })
+    window.addEventListener('mousedown', iniciarVoo)
+    window.addEventListener('mouseup', pararVoo)
+    window.addEventListener('touchstart', e => {
+        e.preventDefault()
+        iniciarVoo()
+    }, { passive: false })
+    window.addEventListener('touchend', pararVoo)
+    window.addEventListener('touchcancel', pararVoo)
 
     this.animar = () => {
         const novoY = this.getY() + (voando ? 8 : -5)
@@ -143,9 +140,9 @@ function Passaro(alturaJogo) {
 
         if (novoY <= 0) {
             this.setY(0)
+            this.tocouOChao = true
         } else if (novoY >= alturaMaxima) {
             this.setY(alturaMaxima)
-
         } else {
             this.setY(novoY)
         }
@@ -163,32 +160,8 @@ function Passaro(alturaJogo) {
 
 function Progresso() {
     this.elemento = novoElemento('span', 'progresso')
-    const desloc = new Barreiras()
-    this.atualizarPonto = pontos => {
-        this.elemento.innerHTML = pontos
-        if(pontos === 0){
-              console.log("ola")
-              desloc.setDesloc(5)
-        }
-        else if(pontos === 10){
-            desloc.setDesloc(7)
-        }
 
-        else if(pontos === 15){
-            desloc.setDesloc(9)
-        }
-        else if(pontos === 30){
-            desloc.setDesloc(9)
-        }
-
-        else if(pontos === 35){
-            desloc.setDesloc(10)
-        }
-
-        else if(pontos === 40){
-            desloc.setDesloc(13)
-        }
-    }
+    this.atualizarPonto = pontos => this.elemento.innerHTML = pontos
 
     this.atualizarPonto(0)
 
@@ -211,10 +184,23 @@ function Progresso() {
 
 
 
-function estaoSobrePostos(elemA, elemB) {
-    const a = elemA.getBoundingClientRect()
-    const b = elemB.getBoundingClientRect()
+//o png do pássaro tem áreas transparentes, então a hitbox é menor que a imagem
+const MARGEM_DA_HITBOX = 0.15
 
+function hitboxDoPassaro(elemento) {
+    const r = elemento.getBoundingClientRect()
+    const margemX = r.width * MARGEM_DA_HITBOX
+    const margemY = r.height * MARGEM_DA_HITBOX
+
+    return {
+        left: r.left + margemX,
+        top: r.top + margemY,
+        width: r.width - margemX * 2,
+        height: r.height - margemY * 2
+    }
+}
+
+function estaoSobrepostos(a, b) {
     const horizon = a.left + a.width >= b.left && b.left + b.width >= a.left
     const vertical = a.top + a.height >= b.top && b.top + b.height >= a.top
 
@@ -225,15 +211,18 @@ function estaoSobrePostos(elemA, elemB) {
 }
 
 function colidiu(passaro, barreiras){
+    if(passaro.tocouOChao) return true
+
     let colidiu = false
+    const areaDoPassaro = hitboxDoPassaro(passaro.elemento)
 
     barreiras.pares.forEach(parDeBarreiras => {
         if(!colidiu){
             const superior = parDeBarreiras.superior.elemento
             const inferior = parDeBarreiras.inferior.elemento
 
-            colidiu = estaoSobrePostos(passaro.elemento, superior) || 
-                      estaoSobrePostos(passaro.elemento, inferior)
+            colidiu = estaoSobrepostos(areaDoPassaro, superior.getBoundingClientRect()) || 
+                      estaoSobrepostos(areaDoPassaro, inferior.getBoundingClientRect())
 
 
         }
@@ -284,8 +273,10 @@ function FlappyBird() {
     }
 
     const progresso = new Progresso()
-    const barreiras = new Barreiras(altura, largura, 300, 400,
-        () => progresso.atualizarPonto(++pontos))
+    const barreiras = new Barreiras(altura, largura, 300, 400, () => {
+        progresso.atualizarPonto(++pontos)
+        barreiras.setDeslocamento(deslocamentoPorPontos(pontos))
+    })
     const passaro = new Passaro(altura)
     
    
