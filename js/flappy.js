@@ -126,22 +126,7 @@ function Passaro(alturaJogo) {
         iniciarVoo()
     }, { passive: false })
     window.addEventListener('touchend', pararVoo)
-
-    window.ontouchstart = e => {
-        e.preventDefault()
-        voando = true
-    }
-    window.ontouchend = e => {
-        e.preventDefault()
-        voando = false
-    }
-    window.ontouchcancel = e => {
-        e.preventDefault()
-        voando = false
-    }
-
-    window.onmousedown = e => voando = true
-    window.onmouseup = e => voando = false
+    window.addEventListener('touchcancel', pararVoo)
 
     this.animar = () => {
         const novoY = this.getY() + (voando ? 8 : -5)
